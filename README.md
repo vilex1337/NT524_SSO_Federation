@@ -1,6 +1,4 @@
-# Triển khai Federation & SSO an toàn (SAML / OAuth2 / OpenID Connect) trên môi trường Multi‑Cloud
-
-> *Secure Federation & SSO (SAML / OAuth2 / OpenID Connect) on a Multi-Cloud environment* — NT524 capstone.
+# Secure Federation & SSO (SAML / OAuth2 / OpenID Connect) on a Hybrid-Cloud environment
 
 A single **Keycloak** identity provider federates authentication and authorization across
 a multi-cloud estate — **OpenStack** (OpenID Connect), **AWS** (SAML 2.0), and the
