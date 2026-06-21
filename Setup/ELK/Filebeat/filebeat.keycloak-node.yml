@@ -1,0 +1,38 @@
+# Filebeat — Keycloak + Database node  (secrets redacted)
+# Ships ONLY this node's host logs. AWS CloudTrail is no longer pulled here — Logstash
+# now pulls it directly from S3 (see Logstash_conf/logstash.conf, s3 input).
+#   service:keycloak    -> keycloak-logs-*
+#   service:postgresql  -> database-logs-*
+# Copy to /etc/filebeat/filebeat.yml and fill the placeholders.
+
+filebeat.inputs:
+  - type: filestream
+    id: keycloak
+    enabled: true
+    paths:
+      - /path/to/keycloak/logs/*.log
+    fields:
+      service: keycloak
+      component: idp
+      source_type: keycloak
+      event_category: identity
+      environment: capstone
+    fields_under_root: true
+
+  - type: filestream
+    id: postgresql
+    enabled: true
+    paths:
+      - /path/to/keycloak/postgres_logs/*.log
+    fields:
+      service: postgresql
+      component: database
+      source_type: postgresql
+      event_category: database
+      environment: capstone
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["localhost:5044"]
+
+logging.level: info

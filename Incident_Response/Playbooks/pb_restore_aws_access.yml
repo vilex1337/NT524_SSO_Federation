@@ -1,0 +1,56 @@
+---
+# PLAYBOOK: Remove the per-user EmergencyDeny policy and restore AWS access
+# SCENARIO: Recovery after investigation is complete
+# USAGE:    ansible-playbook pb_restore_aws_access.yml -e "username=alice"
+
+- name: "RECOVERY — Restore AWS Access for Federated User"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    target_username: "{{ username }}"
+    policy_name: "EmergencyDeny-{{ target_username }}"
+
+  tasks:
+
+    - name: Validate that username was provided
+      fail:
+        msg: "ERROR: you must pass -e username=<username>"
+      when: target_username is not defined or target_username == ""
+
+    - name: Check if per-user deny policy exists
+      ansible.builtin.command:
+        argv:
+          - aws
+          - iam
+          - get-role-policy
+          - "--profile"
+          - "{{ aws_profile }}"
+          - "--role-name"
+          - "{{ aws_role_name }}"
+          - "--policy-name"
+          - "{{ policy_name }}"
+      register: deny_check
+      ignore_errors: true
+
+    - name: Remove per-user deny policy
+      ansible.builtin.command:
+        argv:
+          - aws
+          - iam
+          - delete-role-policy
+          - "--profile"
+          - "{{ aws_profile }}"
+          - "--role-name"
+          - "{{ aws_role_name }}"
+          - "--policy-name"
+          - "{{ policy_name }}"
+      when: deny_check.rc == 0
+
+    - name: Report result
+      debug:
+        msg: >
+          {{ '✔ RECOVERY COMPLETE — ' + policy_name + ' removed from role ' + aws_role_name + '. User ' + target_username + ' can federate into AWS again.'
+             if deny_check.rc == 0
+             else '⚠ Policy ' + policy_name + ' was not present — nothing to remove.' }}

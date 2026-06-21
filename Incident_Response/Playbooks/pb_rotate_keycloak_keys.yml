@@ -1,0 +1,103 @@
+---
+# PLAYBOOK: Force Keycloak to generate new signing keys for the realm
+# SCENARIO: Suspected private key compromise, post-incident hardening
+# USAGE:    ansible-playbook pb_rotate_keycloak_keys.yml
+# EFFECT:   A new RSA key is added with higher priority.
+#           Keycloak immediately uses the new key to sign all new tokens/assertions.
+#           Old key remains active for verifying existing tokens (graceful rotation).
+#           After existing sessions expire, the old key can be removed manually.
+# NOTE:     This does NOT invalidate existing tokens — it only affects NEW ones.
+#           To also invalidate existing tokens, combine with pb_revoke_sessions.yml.
+
+- name: "ERADICATION — Rotate Keycloak Realm Signing Keys"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+
+    - name: Get Keycloak admin token
+      uri:
+        url: "{{ keycloak_url }}/realms/master/protocol/openid-connect/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          username: "{{ keycloak_admin_user }}"
+          password: "{{ keycloak_admin_pass }}"
+          grant_type: password
+          client_id: admin-cli
+        status_code: 200
+      register: token_response
+      no_log: true
+
+    - name: Set admin token fact
+      set_fact:
+        admin_token: "{{ token_response.json.access_token }}"
+      no_log: true
+
+    - name: Get realm ID
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ keycloak_realm }}"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: 200
+      register: realm_info
+
+    - name: Set realm ID fact
+      set_fact:
+        realm_id: "{{ realm_info.json.id }}"
+
+    - name: Get existing key providers
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ keycloak_realm }}/components?parent={{ realm_id }}&type=org.keycloak.keys.KeyProvider"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: 200
+      register: key_providers
+
+    - name: Show existing key providers
+      debug:
+        msg: "Found key providers: {{ key_providers.json | map(attribute='name') | list }}"
+
+    - name: Create new RSA key provider with highest priority
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ keycloak_realm }}/components"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body:
+          name: "rsa-rotated-{{ ansible_date_time.epoch }}"
+          providerId: "rsa-generated"
+          providerType: "org.keycloak.keys.KeyProvider"
+          parentId: "{{ realm_id }}"
+          config:
+            priority: ["300"]
+            enabled: ["true"]
+            active: ["true"]
+            keySize: ["2048"]
+        status_code: 201
+      register: new_key
+
+    - name: Verify new key is active
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ keycloak_realm }}/keys"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: 200
+      register: active_keys
+
+    - name: Report result
+      debug:
+        msg: >
+          ✔ ERADICATION COMPLETE — Key Rotation Done
+          New RSA key provider created with priority=300.
+          Keycloak will now sign all new SAML assertions and OIDC tokens
+          with the new key immediately.
+          Active key IDs: {{ active_keys.json.keys | selectattr('status', 'eq', 'ACTIVE') | map(attribute='kid') | list }}
+          Old keys remain for verifying existing tokens.
+          To fully invalidate existing sessions, also run pb_revoke_sessions.yml.

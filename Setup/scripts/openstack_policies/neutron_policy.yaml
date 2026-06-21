@@ -1,0 +1,30 @@
+# Custom fine-grained authorization — NT524 capstone
+# Adds the 'network-operator' role: full network management within its project.
+# All rules are ADDITIVE — they extend the secure-RBAC defaults, never weaken them.
+# A user holding 'network-operator' (not 'member') can manage networking, but
+# holds no compute role, so they cannot create or manage instances.
+
+# Scope guard: the role only counts within the token's own project.
+"network_operator": "role:network-operator and project_id:%(project_id)s"
+
+# --- Networks ---
+"create_network": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"update_network": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"delete_network": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+
+# --- Subnets ---
+"create_subnet": "(rule:admin_only) or (role:member and rule:network_owner) or rule:network_operator"
+"update_subnet": "(rule:admin_only) or (role:member and rule:network_owner) or rule:network_operator"
+"delete_subnet": "(rule:admin_only) or (role:member and rule:network_owner) or rule:network_operator"
+
+# --- Routers ---
+"create_router": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"update_router": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"delete_router": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+
+# --- Security groups ---
+"create_security_group": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"update_security_group": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"delete_security_group": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"create_security_group_rule": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"
+"delete_security_group_rule": "(rule:admin_only) or (role:member and project_id:%(project_id)s) or rule:network_operator"

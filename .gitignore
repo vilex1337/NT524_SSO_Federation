@@ -1,0 +1,39 @@
+# Secrets — never commit real credentials
+.env
+*.env
+!*.env.example
+passwd
+*secret*
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+
+# Runtime data / logs
+data/
+logs/
+*_data/
+*_logs/
+*.log
+postgres_data/
+postgres_logs/
+
+# Binaries / archives
+*.deb
+*.zip
+*.tar
+*.tar.gz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# ELK runtime data
+Setup/ELK/data/

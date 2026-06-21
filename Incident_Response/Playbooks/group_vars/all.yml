@@ -1,0 +1,11 @@
+# ─── Keycloak ───────────────────────────────────────────────
+keycloak_url:        "http://localhost:8080"
+keycloak_admin_user: "__KEYCLOAK_ADMIN_USER__"
+keycloak_admin_pass: "{{ lookup('env', 'KEYCLOAK_ADMIN_PASS') }}"
+keycloak_realm:      "multicloud"
+
+# ─── AWS ────────────────────────────────────────────────────
+aws_role_name:          "KeycloakFederatedAccess"
+aws_saml_provider_name: "KeycloakSAML"
+aws_account_id:         "{{ lookup('env', 'AWS_ACCOUNT_ID') }}"
+aws_profile:            "nt524-autoresponse"

@@ -1,0 +1,75 @@
+---
+# PLAYBOOK: Re-enable a previously disabled Keycloak user
+# SCENARIO: Recovery after investigation confirms user account is safe
+# USAGE:    ansible-playbook pb_restore_user.yml -e "username=alice"
+
+- name: "RECOVERY — Re-enable Keycloak User Account"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    target_username: "{{ username }}"
+
+  tasks:
+
+    - name: Validate that username was provided
+      fail:
+        msg: "ERROR: you must pass -e username=<username>"
+      when: target_username is not defined or target_username == ""
+
+    - name: Get Keycloak admin token
+      uri:
+        url: "{{ keycloak_url }}/realms/master/protocol/openid-connect/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          username: "{{ keycloak_admin_user }}"
+          password: "{{ keycloak_admin_pass }}"
+          grant_type: password
+          client_id: admin-cli
+        status_code: 200
+      register: token_response
+      no_log: true
+
+    - name: Set admin token fact
+      set_fact:
+        admin_token: "{{ token_response.json.access_token }}"
+      no_log: true
+
+    - name: Look up user in realm
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ keycloak_realm }}/users?username={{ target_username }}"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: 200
+      register: user_lookup
+
+    - name: Fail if user does not exist
+      fail:
+        msg: "User '{{ target_username }}' not found"
+      when: user_lookup.json | length == 0
+
+    - name: Set user ID fact
+      set_fact:
+        user_id: "{{ user_lookup.json[0].id }}"
+
+    - name: Re-enable the user account
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ keycloak_realm }}/users/{{ user_id }}"
+        method: PUT
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        body:
+          enabled: true
+        status_code: 204
+
+    - name: Report result
+      debug:
+        msg: >
+          ✔ RECOVERY COMPLETE
+          User '{{ target_username }}' (id={{ user_id }}) is now ENABLED.
+          They can log in to Keycloak and all federated SPs normally.

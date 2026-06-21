@@ -1,0 +1,32 @@
+# Custom fine-grained authorization — NT524 capstone
+# Two distinct personas act on compute, mirroring the provider/workforce split:
+#
+#   instance-operator  (PROVIDER — cloud operator team): provisions VMs.
+#                       Full lifecycle create/delete/start/stop/reboot, but NOT
+#                       resize/migrate (reconfiguration stays admin).
+#
+#   developer          (WORKFORCE — consumer): operates the VM handed to them to
+#                       deploy apps (Rocket.Chat). Can start/stop/reboot instances
+#                       in their project, but CANNOT create, delete, resize, or
+#                       provision any infrastructure. Mostly works via SSH (OS level).
+#
+# All rules are ADDITIVE — they extend the secure-RBAC defaults, never weaken them.
+
+# Scope guards: a role only counts within the token's own project.
+"instance_operator": "role:instance-operator and project_id:%(project_id)s"
+"developer_operate": "role:developer and project_id:%(project_id)s"
+
+# --- Provisioning: cloud operators (or member/admin) only. Developers excluded. ---
+"os_compute_api:servers:create": "rule:instance_operator or rule:project_member_or_admin"
+"os_compute_api:servers:create:attach_network": "rule:instance_operator or rule:project_member_or_admin"
+"os_compute_api:servers:create:attach_volume": "rule:instance_operator or rule:project_member_or_admin"
+"os_compute_api:servers:delete": "rule:instance_operator or rule:project_member_or_admin"
+
+# --- Operate (run the VM): cloud operators AND developers (their project's VMs) ---
+"os_compute_api:servers:start": "rule:instance_operator or rule:developer_operate or rule:project_member_or_admin"
+"os_compute_api:servers:stop": "rule:instance_operator or rule:developer_operate or rule:project_member_or_admin"
+"os_compute_api:servers:reboot": "rule:instance_operator or rule:developer_operate or rule:project_member_or_admin"
+
+# --- Reconfiguration: NOT granted to instance-operator OR developer ---
+# resize / migrate keep their secure-RBAC defaults (member or admin), so neither the
+# cloud operator nor the developer can change instance configuration.

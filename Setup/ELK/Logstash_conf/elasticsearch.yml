@@ -1,0 +1,6 @@
+cluster.name: federation-elk
+node.name: elasticsearch
+network.host: 0.0.0.0
+discovery.type: single-node
+xpack.security.enabled: true
+xpack.security.authc.api_key.enabled: true

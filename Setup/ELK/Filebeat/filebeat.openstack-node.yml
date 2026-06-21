@@ -1,0 +1,47 @@
+# Filebeat — OpenStack node  (ACTUAL deployed config)
+# Ships Keystone (federation), Keystone Apache access, and Horizon logs to Logstash.
+#   service:keystone / service:horizon  -> openstack-logs-*
+# Copy to /etc/filebeat/filebeat.yml and set the Logstash address.
+
+filebeat.inputs:
+  - type: filestream
+    id: keystone
+    enabled: true
+    paths:
+      - /var/log/kolla/keystone/keystone.log
+      - /var/log/kolla/keystone/keystone-apache-public-error.log
+    fields:
+      service: keystone
+      component: openstack
+      source_type: keystone
+      environment: capstone
+    fields_under_root: true
+
+  - type: filestream
+    id: keystone-access
+    enabled: true
+    paths:
+      - /var/log/kolla/keystone/keystone-apache-public-access.log
+    fields:
+      service: keystone
+      component: openstack
+      source_type: apache_access
+      environment: capstone
+    fields_under_root: true
+
+  - type: filestream
+    id: horizon
+    enabled: true
+    paths:
+      - /var/log/kolla/horizon/*.log
+    fields:
+      service: horizon
+      component: openstack
+      source_type: uwsgi
+      environment: capstone
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["localhost:5044"]
+
+logging.level: info

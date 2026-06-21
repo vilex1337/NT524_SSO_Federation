@@ -1,0 +1,106 @@
+#cloud-config
+# Cloud-init for Rocket.Chat VM on OpenStack
+# Installs Docker, deploys Rocket.Chat + MongoDB
+
+package_update: true
+package_upgrade: false
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+
+write_files:
+  - path: /opt/rocketchat/docker-compose.yml
+    permissions: '0644'
+    content: |
+      services:
+        rocketchat:
+          image: registry.rocket.chat/rocketchat/rocket.chat:7.5.0
+          restart: unless-stopped
+          environment:
+            - MONGO_URL=mongodb://mongodb:27017/rocketchat
+            - MONGO_OPLOG_URL=mongodb://mongodb:27017/local
+            - ROOT_URL=http://PLACEHOLDER_IP:3000
+            - PORT=3000
+            - DEPLOY_PLATFORM=openstack
+          ports:
+            - "3000:3000"
+          depends_on:
+            - mongodb
+          networks:
+            - rocketchat-net
+
+        mongodb:
+          image: mongo:6.0
+          restart: unless-stopped
+          command: ["mongod", "--oplogSize", "128", "--replSet", "rs0"]
+          volumes:
+            - mongo_data:/data/db
+          networks:
+            - rocketchat-net
+
+        mongo-init-replica:
+          image: mongo:6.0
+          restart: on-failure
+          command: >
+            bash -c "sleep 10 &&
+              mongosh --host mongodb:27017 --eval
+              'rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongodb:27017\"}]})'"
+          depends_on:
+            - mongodb
+          networks:
+            - rocketchat-net
+
+      volumes:
+        mongo_data:
+
+      networks:
+        rocketchat-net:
+
+  - path: /opt/rocketchat/start.sh
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      # Wait for network, replace placeholder IP, start services
+      sleep 5
+      MY_IP=$(curl -s http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || \
+              curl -s http://169.254.169.254/openstack/latest/meta-data/public-ipv4 2>/dev/null || \
+              hostname -I | awk '{print $1}')
+      sed -i "s|PLACEHOLDER_IP|$MY_IP|g" /opt/rocketchat/docker-compose.yml
+      cd /opt/rocketchat
+      docker compose up -d
+
+  - path: /etc/systemd/system/rocketchat.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Rocket.Chat
+      After=docker.service network-online.target
+      Requires=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/opt/rocketchat/start.sh
+      WorkingDirectory=/opt/rocketchat
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Install Docker
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update -qq
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+  - systemctl enable docker
+  - systemctl start docker
+  # Start Rocket.Chat
+  - systemctl daemon-reload
+  - systemctl enable rocketchat
+  - systemctl start rocketchat
+
+final_message: "Rocket.Chat VM ready. Access at http://<floating-ip>:3000"

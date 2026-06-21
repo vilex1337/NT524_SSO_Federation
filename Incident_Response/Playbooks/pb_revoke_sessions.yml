@@ -1,0 +1,91 @@
+---
+# PLAYBOOK: Revoke all active sessions for a Keycloak user
+# SCENARIO: Impossible travel, session hijacking, stolen token
+# USAGE:    ansible-playbook pb_revoke_sessions.yml -e "username=alice"
+# EFFECT:   All active SSO sessions terminated immediately.
+#           User is logged out from OpenStack and must re-authenticate.
+#           AWS federated sessions expire naturally (max 12h).
+# NOTE:     Does NOT disable the account — user can log in again normally.
+
+- name: "CONTAINMENT — Revoke All Active Sessions"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    target_username: "{{ username }}"
+    target_realm: "{{ realm | default(keycloak_realm) }}"
+
+  tasks:
+
+    - name: Validate that username was provided
+      fail:
+        msg: "ERROR: you must pass -e username=<username>"
+      when: target_username is not defined or target_username == ""
+
+    - name: Get Keycloak admin token
+      uri:
+        url: "{{ keycloak_url }}/realms/master/protocol/openid-connect/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          username: "{{ keycloak_admin_user }}"
+          password: "{{ keycloak_admin_pass }}"
+          grant_type: password
+          client_id: admin-cli
+        status_code: 200
+      register: token_response
+      no_log: true
+
+    - name: Set admin token fact
+      set_fact:
+        admin_token: "{{ token_response.json.access_token }}"
+      no_log: true
+
+    - name: Look up user in realm
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ target_realm }}/users?username={{ target_username }}"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: 200
+      register: user_lookup
+
+    - name: Fail if user does not exist
+      fail:
+        msg: "User '{{ target_username }}' not found"
+      when: user_lookup.json | length == 0
+
+    - name: Set user ID fact
+      set_fact:
+        user_id: "{{ user_lookup.json[0].id }}"
+
+    - name: Get list of active sessions before revoking
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ target_realm }}/users/{{ user_id }}/sessions"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: 200
+      register: sessions
+
+    - name: Show active session count
+      debug:
+        msg: "Found {{ sessions.json | length }} active session(s) for {{ target_username }}"
+
+    - name: Revoke all active sessions
+      uri:
+        url: "{{ keycloak_url }}/admin/realms/{{ target_realm }}/users/{{ user_id }}/sessions"
+        method: DELETE
+        headers:
+          Authorization: "Bearer {{ admin_token }}"
+        status_code: [200, 204, 404]
+      when: sessions.json | length > 0
+
+    - name: Report result
+      debug:
+        msg: >
+          ✔ CONTAINMENT COMPLETE
+          Revoked {{ sessions.json | length }} session(s) for '{{ target_username }}'.
+          User is now logged out from all Service Providers.
+          AWS federated session will expire within 12 hours (SessionDuration limit).

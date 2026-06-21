@@ -1,0 +1,9 @@
+server.name: kibana
+server.host: 0.0.0.0
+elasticsearch.hosts:
+  - http://elasticsearch:9200
+elasticsearch.username: "kibana_system"
+elasticsearch.password: "__KIBANA_SYSTEM_PASSWORD__"
+xpack.encryptedSavedObjects.encryptionKey: "nt524capstone-federation-sso-key-32chars!!"
+xpack.reporting.encryptionKey: "nt524capstone-reporting-enc-key-32chars!!"
+xpack.security.encryptionKey: "nt524capstone-security-enc-key-32chars!!!"

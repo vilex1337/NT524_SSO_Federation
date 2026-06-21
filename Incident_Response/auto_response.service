@@ -1,0 +1,18 @@
+[Unit]
+Description=Federation SSO Auto-Response Server
+After=network.target
+
+[Service]
+Type=simple
+User=viles
+WorkingDirectory=/home/viles/study/NT524/auto_response
+EnvironmentFile=/home/viles/study/NT524/auto_response/.env
+Environment=PATH=/home/viles/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/python3 /home/viles/study/NT524/auto_response/responder.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

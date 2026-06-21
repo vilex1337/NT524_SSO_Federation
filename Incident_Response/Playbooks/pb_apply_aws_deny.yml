@@ -1,0 +1,74 @@
+---
+# PLAYBOOK: Apply per-user emergency deny policy on the federated IAM role
+# SCENARIO: SAML replay, AWS privilege abuse, suspicious API activity
+# USAGE:    ansible-playbook pb_apply_aws_deny.yml -e "username=alice"
+# EFFECT:   All AWS API calls from the named federated user are denied immediately.
+#           Other federated users are NOT affected.
+#           Uses aws:userId condition — targets only the session owned by that user.
+# RESTORE:  ansible-playbook pb_restore_aws_access.yml -e "username=alice"
+
+- name: "CONTAINMENT — Apply Per-User AWS Emergency Deny"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    target_username: "{{ username }}"
+    policy_name: "EmergencyDeny-{{ target_username }}"
+    # Defined as a YAML dict so Ansible serialises it to clean JSON via | to_json.
+    # aws:userId for SAML sessions = <ROLE_ID>:<NameID> — wildcard matches the role prefix.
+    deny_policy_doc:
+      Version: "2012-10-17"
+      Statement:
+        - Sid: EmergencyDenyUser
+          Effect: Deny
+          Action: "*"
+          Resource: "*"
+          Condition:
+            StringLike:
+              "aws:userId": "*:{{ target_username }}"
+
+  tasks:
+
+    - name: Validate that username was provided
+      fail:
+        msg: "ERROR: you must pass -e username=<username>"
+      when: target_username is not defined or target_username == ""
+
+    - name: Apply per-user deny inline policy to IAM role
+      ansible.builtin.command:
+        argv:
+          - aws
+          - iam
+          - put-role-policy
+          - "--profile"
+          - "{{ aws_profile }}"
+          - "--role-name"
+          - "{{ aws_role_name }}"
+          - "--policy-name"
+          - "{{ policy_name }}"
+          - "--policy-document"
+          - "{{ deny_policy_doc | to_json }}"
+
+    - name: Verify policy was applied
+      ansible.builtin.command:
+        argv:
+          - aws
+          - iam
+          - get-role-policy
+          - "--profile"
+          - "{{ aws_profile }}"
+          - "--role-name"
+          - "{{ aws_role_name }}"
+          - "--policy-name"
+          - "{{ policy_name }}"
+      register: verify_result
+
+    - name: Report result
+      debug:
+        msg: >
+          ✔ CONTAINMENT COMPLETE
+          Policy '{{ policy_name }}' applied to role '{{ aws_role_name }}'.
+          All AWS API calls from federated user '{{ target_username }}' are now DENIED.
+          Other federated users are unaffected.
+          Run pb_restore_aws_access.yml -e username={{ target_username }} to restore.
